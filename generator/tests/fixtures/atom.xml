@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Sample Atom</title>
+  <entry><title>Atom 기사</title><published>2026-12-14T23:00:00Z</published><summary type="html">&lt;p&gt;정확한 &amp;amp; 짧은 설명&lt;/p&gt;</summary></entry>
+  <entry><title>XHTML 기사</title><updated>2026-12-15T07:00:00+09:00</updated><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>본문 내용</p></div></content></entry>
+  <entry><title>오래된 Atom 기사</title><updated>2026-12-11T00:00:00Z</updated></entry>
+</feed>

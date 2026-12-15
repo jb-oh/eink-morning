@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Test</title>
+  <item><title>최근 RSS 기사</title><description><![CDATA[<p>설명 &amp; 사실</p><script>숨김</script>]]></description><pubDate>Tue, 15 Dec 2026 06:00:00 +0900</pubDate></item>
+  <item><title>오래된 기사</title><description>제외</description><pubDate>Sat, 12 Dec 2026 06:00:00 +0900</pubDate></item>
+  <item><title>날짜 없는 기사</title><description><![CDATA[<b>본문</b>]]></description></item>
+  <item><title>깨진 날짜</title><description>본문</description><pubDate>invalid</pubDate></item>
+  <item><title>미래 기사</title><pubDate>Wed, 16 Dec 2026 06:00:00 +0900</pubDate></item>
+</channel></rss>

@@ -1,0 +1,1 @@
+"""Seoul morning dashboard generator."""
