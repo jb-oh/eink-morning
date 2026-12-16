@@ -1,7 +1,8 @@
-.ai/logs/
 .DS_Store
-.ai/tasks/
-.ai/handoffs/
-.ai/reviews/
-.ai/templates/
-.ai/plan.md
+
+# .ai/는 로컬 작업 공간이다. 아래에 연 파일만 커밋한다
+.ai/*
+!.ai/README.md
+!.ai/decisions.md
+!.ai/requirements.md
+!.ai/context/
