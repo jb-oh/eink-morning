@@ -11,12 +11,12 @@ summaries of news in four areas. Reading it costs no extra battery during the da
    - Header: date (Korean, with weekday) and the time the image was generated.
    - Weather for Seoul: current temperature, today's high and low, precipitation probability,
      a one-word condition, and a compact hourly outlook for the day.
-   - News sections, in this order: Tech (4, mostly Hacker News and GeekNews), AI (3), World (3, foreign outlets: macroeconomy and international relations). 종합 and VC removed 2026-12-15 at the user's request. Each item is a short
-     Korean headline plus a one-line Korean summary. No source or date label (user request 2026-12-15).
+   - News sections, in this order: Tech (4, mostly Hacker News and GeekNews), AI (3), World (3, foreign outlets: macroeconomy and international relations). 종합 and VC removed 2026-12-15. Each item is a short
+     Korean headline plus a one-line Korean summary. No source or date label.
    - Summaries come only from the collected feed text. No invented facts.
 2. Generation (Mac)
    - Runs daily at 06:40 KST via launchd. If the Mac was asleep, it runs when it wakes.
-   - Summarization uses Claude Code headless (`claude -p`) with the user's existing login.
+   - Summarization uses Claude Code headless (`claude -p`) with an existing login.
      No Anthropic API key.
    - Output: `dashboard.png` (1072x1448, 8-bit grayscale) and `meta.json` (generation time and status).
    - Publishes both to the `gh-pages` branch of the GitHub repo `eink-morning` (public Pages).
