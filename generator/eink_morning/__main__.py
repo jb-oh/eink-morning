@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 import tempfile
 
+from PIL import Image
+
 from .collect import collect_news, collect_weather
 from .data import SECTIONS, Story, Weather, now_seoul
 from .render import render
@@ -24,17 +26,23 @@ def fake_data():
 
 def write_outputs(image, out: Path, metadata: dict):
     out.mkdir(parents=True, exist_ok=True)
+    # The Kindle's framework screensaver renderer expects the same PNG shape as
+    # its stock sleep images: 8-bit indexed (palette), not grayscale. A 256-entry
+    # palette keeps the bit depth at 8 and preserves every grey level.
+    kindle = image.convert("P", palette=Image.ADAPTIVE, colors=256)
+    savers = {
+        "dashboard.png": lambda path: image.save(path, format="PNG"),
+        "dashboard-kindle.png": lambda path: kindle.save(path, format="PNG"),
+        "meta.json": lambda path: path.write_text(json.dumps(metadata, ensure_ascii=False) + "\n", encoding="utf-8"),
+    }
     staged = []
     try:
-        for name in ("dashboard.png", "meta.json"):
+        for name, save in savers.items():
             with tempfile.NamedTemporaryFile(dir=out, prefix="." + name, suffix=".tmp", delete=False) as temporary:
                 path = Path(temporary.name)
             staged.append((path, out / name))
-            if name.endswith(".png"):
-                image.save(path, format="PNG")
-            else:
-                path.write_text(json.dumps(metadata, ensure_ascii=False) + "\n", encoding="utf-8")
-        # Stage both before replacing. Each published file is individually atomic.
+            save(path)
+        # Stage all before replacing. Each published file is individually atomic.
         for source, destination in staged:
             os.replace(source, destination)
     finally:

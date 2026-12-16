@@ -1,0 +1,58 @@
+#!/bin/sh
+# eink-morning dashboard daemon for jailbroken Kindle (reader + sleep-screen dashboard)
+#
+# The framework's blanket "screensaver" module draws the sleep image itself and
+# also handles wake/unlock, so we leave it loaded and instead replace the image
+# files it reads (/usr/share/blanket/screensaver/bg_ss*.png) with our dashboard.
+# Those files must be 8-bit indexed (palette) PNGs, like the stock ones, so we
+# fetch the palette build published for the Kindle (dashboard-kindle.png), not
+# the grayscale one the Android app uses. This daemon keeps that image fresh and
+# reinstalls it into the screensaver slots only when it actually changes.
+DIR=/mnt/us/dash
+IMG="$DIR/dash-kindle.png"; TMP="$DIR/.dk.tmp"; STAMP="$DIR/.lastfetch"; LOG="$DIR/dashd.log"
+SSDIR=/usr/share/blanket/screensaver
+FETCH_MIN_AGE=21600  # refetch only if cached image older than 6h (image changes once/day)
+# Published palette image. Set the real address on the device in
+# /mnt/us/dash/dashd.conf (URL=...); that file is device-local and not committed.
+URL="https://example.org/dashboard/dashboard-kindle.png"
+[ -f "$DIR/dashd.conf" ] && . "$DIR/dashd.conf"
+
+log(){ echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"; }
+
+# True when two files have identical contents (cmp if present, else size compare).
+same(){
+  if command -v cmp >/dev/null 2>&1; then cmp -s "$1" "$2"; return $?; fi
+  [ -f "$1" ] && [ -f "$2" ] || return 1
+  [ "$(wc -c < "$1")" = "$(wc -c < "$2")" ]
+}
+
+# Copy the fetched dashboard into every screensaver slot, but only when it differs
+# from what is already installed, to avoid a rootfs write on every wake.
+install_slots(){
+  [ -s "$IMG" ] || return 1
+  if same "$IMG" "$SSDIR/bg_ss00.png"; then return 0; fi
+  mount -o remount,rw / 2>/dev/null || { log "remount rw failed"; return 1; }
+  n=0; for f in "$SSDIR"/bg_ss*.png; do rm -f "$f"; cp "$IMG" "$f" && n=$((n+1)); done
+  mount -o remount,ro / 2>/dev/null
+  log "installed dashboard into $n screensaver slots"
+}
+
+fetch_if_stale(){
+  now=$(date +%s); last=0; [ -f "$STAMP" ] && last=$(cat "$STAMP" 2>/dev/null || echo 0)
+  [ $((now - last)) -lt "$FETCH_MIN_AGE" ] && return 1
+  if curl -sS --max-time 25 -o "$TMP" "$URL" && [ -s "$TMP" ]; then
+    mv "$TMP" "$IMG"; chmod 666 "$IMG" 2>/dev/null; echo "$now" > "$STAMP"; log "fetched ok"
+    install_slots; return 0
+  fi
+  rm -f "$TMP"; log "fetch failed"; return 1
+}
+
+# Keep the screensaver module loaded so wake/unlock keeps working.
+lipc-set-prop com.lab126.blanket load screensaver >/dev/null 2>&1
+log "dashd start pid $$ (palette slots; screensaver module draws dashboard)"
+( fetch_if_stale ) &   # refresh once at startup
+lipc-wait-event -m com.lab126.powerd '*' 2>/dev/null | while read evt rest; do
+  case "$evt" in
+    outOfScreenSaver) log "wake"; ( fetch_if_stale ) & ;;
+  esac
+done

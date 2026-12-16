@@ -20,6 +20,13 @@ class RenderTests(unittest.TestCase):
             with Image.open(Path(directory) / "dashboard.png") as image:
                 self.assertEqual(image.size, (1072, 1448))
                 self.assertEqual(image.mode, "L")
+            kindle_png = (Path(directory) / "dashboard-kindle.png").read_bytes()
+            with Image.open(Path(directory) / "dashboard-kindle.png") as kindle:
+                self.assertEqual(kindle.size, (1072, 1448))
+                self.assertEqual(kindle.mode, "P")
+            # The Kindle screensaver renderer needs an 8-bit indexed PNG: IHDR
+            # bit depth (byte 24) is 8 and colour type (byte 25) is 3 (palette).
+            self.assertEqual((kindle_png[24], kindle_png[25]), (8, 3))
             metadata = json.loads((Path(directory) / "meta.json").read_text())
             self.assertEqual(set(metadata), {"date", "generated_at", "status", "version"})
             stamp = datetime.fromisoformat(metadata["generated_at"])
@@ -27,7 +34,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(metadata["date"], stamp.date().isoformat())
             self.assertEqual(metadata["status"], "ok")
             self.assertEqual(metadata["version"], 1)
-            self.assertEqual(sorted(path.name for path in Path(directory).iterdir()), ["dashboard.png", "meta.json"])
+            self.assertEqual(sorted(path.name for path in Path(directory).iterdir()), ["dashboard-kindle.png", "dashboard.png", "meta.json"])
 
     def test_extreme_overflow_keeps_two_per_section_and_margins_white(self):
         sections = {key: [Story("긴제목" * 200, "긴요약 " * 200, "Crunchbase News", datetime(2026, 12, 15, 17, 20, tzinfo=SEOUL))

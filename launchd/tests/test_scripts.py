@@ -118,6 +118,7 @@ class PublishTests(unittest.TestCase):
             output = temporary / "fake out"
             output.mkdir()
             (output / "dashboard.png").write_bytes(b"fake image")
+            (output / "dashboard-kindle.png").write_bytes(b"fake kindle image")
             (output / "meta.json").write_text('{}\n')
             scratch = temporary / "scratch"
             scratch.mkdir()
@@ -131,7 +132,7 @@ class PublishTests(unittest.TestCase):
                 cwd="/", env=environment, capture_output=True, text=True, check=True, timeout=10,
             )
             files = {line.split("\t")[1] for line in result.stdout.splitlines()}
-            self.assertEqual(files, {"dashboard.png", "meta.json", "index.html", ".nojekyll"})
+            self.assertEqual(files, {"dashboard.png", "dashboard-kindle.png", "meta.json", "index.html", ".nojekyll"})
             self.assertEqual(result.stderr, "")
             self.assertEqual(list(scratch.iterdir()), [])
         self.assertEqual(git_status(), before)

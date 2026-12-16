@@ -23,8 +23,8 @@ fi
 [[ $# == 1 && "$1" != -* ]] || fail 'Usage: publish.sh [--dry-run] DIR'
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 output_dir=$1
-[[ -f "$output_dir/dashboard.png" && -f "$output_dir/meta.json" ]] ||
-    fail 'Publish failed: dashboard.png and meta.json are required'
+[[ -f "$output_dir/dashboard.png" && -f "$output_dir/dashboard-kindle.png" && -f "$output_dir/meta.json" ]] ||
+    fail 'Publish failed: dashboard.png, dashboard-kindle.png and meta.json are required'
 
 origin_url=$(git -C "$repo_root" config --get remote.origin.url 2>/dev/null) ||
     fail 'Publish failed: origin is not configured'
@@ -42,7 +42,7 @@ trap 'exit 143' TERM
 
 git -C "$temporary" init --quiet --template= >/dev/null 2>&1 ||
     fail 'Publish failed: could not initialize temporary repository'
-cp "$output_dir/dashboard.png" "$output_dir/meta.json" "$temporary/"
+cp "$output_dir/dashboard.png" "$output_dir/dashboard-kindle.png" "$output_dir/meta.json" "$temporary/"
 cat > "$temporary/index.html" <<'HTML'
 <!doctype html>
 <html lang="ko">
@@ -55,7 +55,7 @@ cat > "$temporary/index.html" <<'HTML'
 HTML
 touch "$temporary/.nojekyll"
 git -C "$temporary" -c core.hooksPath=/dev/null add --force -- \
-    dashboard.png meta.json index.html .nojekyll >/dev/null 2>&1 ||
+    dashboard.png dashboard-kindle.png meta.json index.html .nojekyll >/dev/null 2>&1 ||
     fail 'Publish failed: could not stage dashboard'
 GIT_AUTHOR_NAME="$author_name" GIT_COMMITTER_NAME="$author_name" \
 GIT_AUTHOR_EMAIL="$author_email" GIT_COMMITTER_EMAIL="$author_email" \
