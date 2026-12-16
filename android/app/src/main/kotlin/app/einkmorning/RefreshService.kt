@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.app.admin.DevicePolicyManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -52,6 +53,7 @@ class RefreshService : Service() {
     private val fileGuard = Any()
     private var job: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var cpuLock: PowerManager.WakeLock? = null
     @Volatile private var connection: HttpURLConnection? = null
     @Volatile private var finished = false
     @Volatile private var metaDate = ""
@@ -92,6 +94,13 @@ class RefreshService : Service() {
             try {
                 val power = getSystemService(PowerManager::class.java)
                 screenWasInteractive = power.isInteractive
+                // A screen wake lock does not keep the CPU running while the device dozes (Android 10
+                // PowerManagerService), and Onyx rejects the wakeup. Only a partial lock keeps the run alive.
+                cpuLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "einkmorning:run").apply {
+                    setReferenceCounted(false)
+                    acquire(120_000)
+                }
+                releaseHandoff()
                 wakeLock = power.newWakeLock(
                     PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
                     "einkmorning:refresh",
@@ -142,23 +151,44 @@ class RefreshService : Service() {
         }
         handler.removeCallbacks(watchdog)
         val shouldLock = !screenWasInteractive
-        val complete = Runnable {
+        val redraw = shouldLock && result == "updated"
+        // Bookkeeping and cleanup run exactly once, after the optional screen step.
+        val complete = { screenNote: String ->
             try {
-                val lockNote = if (shouldLock) lockScreen() else ""
                 val now = ZonedDateTime.now()
                 store.saveAttempt(AttemptState(now.toLocalDate(), now.toInstant(), retriesUsed,
                     result != "updated" && result != "unchanged"))
                 AlarmScheduler(this).schedule()
                 store.record(now.toInstant(), result, metaDate,
-                    listOf(note, wifiNote, lockNote).filter { it.isNotEmpty() }.joinToString("; "))
+                    listOf(note, wifiNote, screenNote).filter { it.isNotEmpty() }.joinToString("; "))
             } finally {
                 releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }
-        // Main-thread completion also owns cleanup after watchdog cancellation and onDestroy.
-        if (shouldLock) handler.postDelayed(complete, 2_000) else complete.run()
+        if (redraw) {
+            // The adb redraw does network IO, so it runs on its own thread; the partial wake lock is held until complete.
+            Thread({
+                var screenNote = ""
+                try {
+                    Thread.sleep(2_000)
+                    val outcome = AdbRedraw.redraw(applicationContext)
+                    store.saveRedrawResult(outcome)
+                    screenNote = if (outcome == RedrawResult.Ok) "화면 다시 그림" else {
+                        "다시 그리기 실패: ${outcome.key}; ${lockScreen()}"
+                    }
+                } catch (_: Exception) {
+                    screenNote = "다시 그리기 실패: failed"
+                } finally {
+                    handler.post { complete(screenNote) }
+                }
+            }, "redraw-run").start()
+        } else if (shouldLock) {
+            handler.postDelayed({ complete(lockScreen()) }, 2_000)
+        } else {
+            complete("")
+        }
     }
 
     private fun lockScreen(): String {
@@ -179,6 +209,10 @@ class RefreshService : Service() {
         val held = wakeLock
         wakeLock = null
         runCatching { if (held?.isHeld == true) held.release() }
+        val cpu = cpuLock
+        cpuLock = null
+        runCatching { if (cpu?.isHeld == true) cpu.release() }
+        releaseHandoff()
     }
 
     private suspend fun awaitValidatedNetwork(): Network? {
@@ -317,5 +351,21 @@ class RefreshService : Service() {
     companion object {
         private const val CHANNEL = "dashboard_refresh"
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+        private var handoff: PowerManager.WakeLock? = null
+
+        /** Called from the alarm receiver; released once the service holds its own lock or finishes. */
+        @Synchronized
+        fun holdCpuForHandoff(context: Context) {
+            val lock = handoff ?: context.applicationContext.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "einkmorning:handoff")
+                .apply { setReferenceCounted(false) }
+                .also { handoff = it }
+            lock.acquire(30_000)
+        }
+
+        @Synchronized
+        private fun releaseHandoff() {
+            runCatching { if (handoff?.isHeld == true) handoff?.release() }
+        }
     }
 }

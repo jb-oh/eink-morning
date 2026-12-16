@@ -52,6 +52,12 @@ class RunStore internal constructor(private val prefs: SharedPreferences, privat
         prefs.getLong("next_time", 0),
     )
 
+    fun redrawResult(): String = prefs.getString("redraw_result", "").orEmpty()
+
+    fun saveRedrawResult(result: RedrawResult) {
+        prefs.edit().putString("redraw_result", result.key).commit()
+    }
+
     fun record(time: Instant, result: String, metaDate: String, note: String) {
         prefs.edit().putLong("last_time", time.toEpochMilli()).putString("result", result)
             .putString("meta_date", metaDate).putString("note", note).commit()

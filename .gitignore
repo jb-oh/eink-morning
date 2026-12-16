@@ -1,2 +1,7 @@
 .ai/logs/
 .DS_Store
+.ai/tasks/
+.ai/handoffs/
+.ai/reviews/
+.ai/templates/
+.ai/plan.md

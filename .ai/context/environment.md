@@ -64,6 +64,15 @@ Weather: Open-Meteo forecast API, no key. Seoul 37.5665, 126.9780, timezone Asia
   the screen stays on and a 07:00 update appears live. Daily time is set back to 07:00.
 - The SYSTEM_ALERT_WINDOW appop was granted only for the Correction 2 experiment and then reset to default.
 
+- 2026-12-16: a `SCREEN_BRIGHT_WAKE_LOCK` does not hold the CPU while dozing. The 07:00 run stalled 5 to 8 min
+  between alarm, service start and Wi-Fi. A `PARTIAL_WAKE_LOCK` fixes it (7 s run asleep on battery).
+  Doze tests with USB attached can hide this: test unplugged.
+- 2026-12-16: shell `input keyevent 224` wakes the Poke from Dozing (not rejected, reason WAKE_KEY); `223` puts it
+  back to sleep and Onyx re-reads the sleep image. `adb tcpip 5555` turned on for T013 (adbd listens on all
+  addresses, USB stays connected). Lost on reboot.
+- 2026-12-16 (T013): the app's own adb key is authorized on the Poke (Always allow, fingerprint checked against
+  `files/adbkey.pub`). Loopback adb redraw verified asleep: wake key 15:31:07.8, sleep redraw 15:31:10.5.
+
 ## Mac schedule
 
 - LaunchAgent `app.einkmorning.generator` installed 2026-12-15, 06:40 daily. Log: `~/Library/Logs/eink-morning/run.log`.

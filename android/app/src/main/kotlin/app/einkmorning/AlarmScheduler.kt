@@ -28,6 +28,9 @@ class AlarmScheduler(private val context: Context) {
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // The alarm's own wake lock ends when onReceive returns. Hold the CPU until the service takes over,
+        // or a dozing device suspends before the service starts (seen on the Poke: 5 min late).
+        RefreshService.holdCpuForHandoff(context)
         context.startForegroundService(
             Intent(context, RefreshService::class.java)
                 .putExtra("retry_number", intent.getIntExtra("retry_number", 0)),

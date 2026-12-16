@@ -62,3 +62,19 @@ Long-press still opens settings. Tested on device.
 
 Same repo, separate Android module. The Poke app is shaped by Onyx workarounds (targetSdk 28, Wi-Fi enable,
 device admin, sdcard path); the phone needs current SDK, WallpaperManager FLAG_LOCK and hourly background work.
+
+## 2026-12-16: morning refresh fix and sleep-screen redraw over loopback adb (user report)
+
+Report: the 07:00 update did not show until the screen was turned on. Two causes, both checked on device.
+
+1. The run held only a screen wake lock. While the device dozes, Android 10 does not let a screen wake lock
+   keep the CPU running, and Onyx rejects the wakeup. The 07:00 alarm fired on time, but the run stalled 5 to 8
+   minutes, passed its 110 s deadline and ended `http_error`. Fix: a partial wake lock taken in `AlarmReceiver`
+   (handoff) and held by `RefreshService` for the whole run. Retested asleep on battery: alarm 15:00:00.8,
+   done 15:00:07.9.
+2. The sleep screen is drawn only at the sleep transition, and Onyx rejects every app wakeup. A shell-uid key
+   event is not rejected (verified: `input keyevent 224` wakes from Dozing, `223` sleeps and Onyx re-reads the
+   file). The user leaves the Poke asleep on battery overnight. An overnight keep-awake mode was built, tested
+   and dropped the same day in favor of this. Decision (user chose, no root): the app connects to its own adbd at
+   127.0.0.1:5555 (`adb tcpip 5555`, lost on reboot) and sends wake, 2 s, sleep after a morning run that replaced
+   the image while asleep. Cost: after a reboot the Poke needs one USB `adb tcpip 5555` from the Mac. T013.

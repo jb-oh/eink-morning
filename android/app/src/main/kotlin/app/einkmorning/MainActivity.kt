@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
     private var adminActive by mutableStateOf(false)
     private var storageGranted by mutableStateOf(false)
     private var refreshing by mutableStateOf(false)
+    private var redrawResult by mutableStateOf("")
+    private var checking by mutableStateOf(false)
     private var refreshStartedFrom = 0L
     private val store by lazy { RunStore(this) }
     private val preferences by lazy { getSharedPreferences("dashboard", MODE_PRIVATE) }
@@ -72,6 +74,8 @@ class MainActivity : ComponentActivity() {
                     adminActive = adminActive,
                     storageGranted = storageGranted,
                     refreshing = refreshing,
+                    redrawResult = redrawResult,
+                    checking = checking,
                     onClose = { finish() },
                     onRefresh = {
                         refreshing = true
@@ -79,6 +83,7 @@ class MainActivity : ComponentActivity() {
                         startForegroundService(Intent(this@MainActivity, RefreshService::class.java))
                     },
                     onChangeTime = { showTimePicker() },
+                    onCheckRedraw = { checkRedraw() },
                     onEnableAdmin = {
                         startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                             .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, DashboardAdminReceiver.component(this@MainActivity))
@@ -102,9 +107,24 @@ class MainActivity : ComponentActivity() {
         status = store.status()
         if (refreshing && status.time != refreshStartedFrom) refreshing = false
         configuredTime = store.configuredTime()
+        redrawResult = store.redrawResult()
         adminActive = getSystemService(DevicePolicyManager::class.java)
             .isAdminActive(DashboardAdminReceiver.component(this))
         storageGranted = checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun checkRedraw() {
+        if (checking) return
+        checking = true
+        val app = applicationContext
+        Thread {
+            val outcome = AdbRedraw.check(app)
+            store.saveRedrawResult(outcome)
+            runOnUiThread {
+                checking = false
+                refreshStatus()
+            }
+        }.start()
     }
 
     private fun showTimePicker() {
@@ -134,9 +154,12 @@ private fun SettingsScreen(
     adminActive: Boolean,
     storageGranted: Boolean,
     refreshing: Boolean,
+    redrawResult: String,
+    checking: Boolean,
     onClose: () -> Unit,
     onRefresh: () -> Unit,
     onChangeTime: () -> Unit,
+    onCheckRedraw: () -> Unit,
     onEnableAdmin: () -> Unit,
     onGrantStorage: () -> Unit,
 ) {
@@ -170,8 +193,11 @@ private fun SettingsScreen(
         SettingRow("기기 관리자", if (adminActive) "켜짐" else "꺼짐", if (adminActive) null else "켜기",
             if (adminActive) null else onEnableAdmin)
         Rule()
+        SettingRow("잠금화면 다시 그리기", if (checking) "확인 중…" else redrawLabel(redrawResult),
+            if (checking) null else "확인", if (checking) null else onCheckRedraw)
+        Rule()
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth().background(if (refreshing) Color.White else Color.Black)
             .border(2.dp, Color.Black).tap(enabled = !refreshing, onClick = onRefresh)
             .padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
