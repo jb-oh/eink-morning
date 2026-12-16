@@ -75,3 +75,22 @@ Report: the 07:00 update did not show until the screen was turned on. Two causes
    and dropped the same day in favor of this. Decision (no root): the app connects to its own adbd at
    127.0.0.1:5555 (`adb tcpip 5555`, lost on reboot) and sends wake, 2 s, sleep after a morning run that replaced
    the image while asleep. Cost: after a reboot the Poke needs one USB `adb tcpip 5555` from a computer. T013.
+
+## 2026-12-17: four refreshes a day instead of one (user request)
+
+갱신 시점을 하루 네 번으로 바꾼다. Mac은 launchd로 00:00, 06:00, 12:00, 18:00 KST에 렌더링하고
+발행한다(StartCalendarInterval을 네 항목 배열로). Poke 앱은 같은 네 슬롯을 따르되 각 20분 뒤
+(00:20, 06:20, 12:20, 18:20 기기 로컬시)에 깨어나 받아간다. 20분은 Mac이 렌더링과 발행을
+끝낼 여유로, 기존 06:40 발행 / 07:00 수신과 같은 간격을 그대로 쓴 값이다. Claude가 정한 간격이니
+정확히 정시에 받길 원하면 바꿀 수 있다.
+
+슬롯 네 개는 앱 코드에 고정 상수로 둔다. 기존의 "매일 갱신 시각 1개 + 타임피커로 변경" 모델은
+없앤다(개인용, 작게 유지). 재시도는 그대로: 실패나 '오늘 게시분 아님'이면 30분 뒤 재시도, 최대 3회,
+단 다음 슬롯을 넘지 않는다("다음 날" 대신 "다음 슬롯"으로 일반화). 재시도 상태(attempt)는 날짜가 아니라
+슬롯 기준으로 key를 잡아 슬롯끼리 서로 간섭하지 않게 한다.
+
+게시 신선도 판정(isPublishedToday)은 날짜 기준 그대로 둔다. 20분 간격이면 발행이 거의 항상 끝나 있어
+슬롯별 generated_at 비교까지는 넣지 않는다(자정 넘김 실패는 날짜 기준으로 잡힌다). 필요해지면 그때 추가.
+
+Kindle(eink-morning/kindle)은 손대지 않는다. dashd가 깨어날 때 6시간 스로틀로 받으므로 6시간 간격
+발행과 자연히 맞는다. 사용자 요청은 Poke였다.

@@ -62,6 +62,7 @@ class RefreshService : Service() {
     private var wifiNote = ""
     private var running = false
     private var retriesUsed = 0
+    private var slot: Instant = Instant.EPOCH
     private var deadline = 0L
     private val store by lazy { RunStore(this) }
     private val watchdog = Runnable {
@@ -109,13 +110,14 @@ class RefreshService : Service() {
                     acquire(120_000)
                 }
                 val now = ZonedDateTime.now()
+                slot = currentSlot(now, REFRESH_SLOTS)
                 val previous = store.attempt()
                 retriesUsed = maxOf(
                     intent?.getIntExtra("retry_number", 0)?.coerceIn(0, 3) ?: 0,
-                    previous?.takeIf { it.date == now.toLocalDate() }?.retriesUsed ?: 0,
+                    previous?.takeIf { it.slot == slot }?.retriesUsed ?: 0,
                 )
                 // Pre-arm recovery before any suspension so a killed process still has an alarm.
-                store.saveAttempt(AttemptState(now.toLocalDate(), now.toInstant(), retriesUsed, true))
+                store.saveAttempt(AttemptState(slot, now.toInstant(), retriesUsed, true))
                 AlarmScheduler(this@RefreshService).schedule()
                 val wifi = applicationContext.getSystemService(WifiManager::class.java)
                 if (!wifi.isWifiEnabled) {
@@ -156,7 +158,7 @@ class RefreshService : Service() {
         val complete = { screenNote: String ->
             try {
                 val now = ZonedDateTime.now()
-                store.saveAttempt(AttemptState(now.toLocalDate(), now.toInstant(), retriesUsed,
+                store.saveAttempt(AttemptState(slot, now.toInstant(), retriesUsed,
                     result != "updated" && result != "unchanged"))
                 AlarmScheduler(this).schedule()
                 store.record(now.toInstant(), result, metaDate,

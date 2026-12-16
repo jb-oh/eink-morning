@@ -60,7 +60,7 @@ git -C "$temporary" -c core.hooksPath=/dev/null add --force -- \
 GIT_AUTHOR_NAME="$author_name" GIT_COMMITTER_NAME="$author_name" \
 GIT_AUTHOR_EMAIL="$author_email" GIT_COMMITTER_EMAIL="$author_email" \
     git -C "$temporary" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
-    commit --quiet -m "dashboard $(date +%F)" >/dev/null 2>&1 ||
+    commit --quiet -m "dashboard $(date '+%F %H:%M')" >/dev/null 2>&1 ||
     fail 'Publish failed: could not commit dashboard'
 
 if "$dry_run"; then

@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
 
 data class RunStatus(
     val time: Long = 0,
@@ -20,23 +18,16 @@ class RunStore internal constructor(private val prefs: SharedPreferences, privat
         context.getSharedPreferences("dashboard", Context.MODE_PRIVATE), File(context.filesDir, "run.log"),
     )
 
-    fun configuredTime(): LocalTime = LocalTime.of(prefs.getInt("hour", 7), prefs.getInt("minute", 0))
-
-    fun setTime(time: LocalTime) {
-        prefs.edit().putInt("hour", time.hour).putInt("minute", time.minute)
-            .remove("attempt_date").commit()
-    }
-
     fun attempt(): AttemptState? {
-        val date = prefs.getString("attempt_date", null) ?: return null
+        if (!prefs.contains("attempt_slot")) return null
         return AttemptState(
-            LocalDate.parse(date), Instant.ofEpochMilli(prefs.getLong("finished_at", 0)),
+            Instant.ofEpochMilli(prefs.getLong("attempt_slot", 0)), Instant.ofEpochMilli(prefs.getLong("finished_at", 0)),
             prefs.getInt("retries", 0), prefs.getBoolean("needs_retry", false),
         )
     }
 
     fun saveAttempt(attempt: AttemptState) {
-        prefs.edit().putString("attempt_date", attempt.date.toString())
+        prefs.edit().putLong("attempt_slot", attempt.slot.toEpochMilli())
             .putLong("finished_at", attempt.finishedAt.toEpochMilli())
             .putInt("retries", attempt.retriesUsed).putBoolean("needs_retry", attempt.needsRetry).commit()
     }

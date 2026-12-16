@@ -1,7 +1,6 @@
 package app.einkmorning
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.content.SharedPreferences
@@ -39,13 +38,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf(RunStatus())
-    private var configuredTime by mutableStateOf(LocalTime.of(7, 0))
     private var adminActive by mutableStateOf(false)
     private var storageGranted by mutableStateOf(false)
     private var refreshing by mutableStateOf(false)
@@ -70,7 +67,6 @@ class MainActivity : ComponentActivity() {
             )) {
                 SettingsScreen(
                     status = status,
-                    configuredTime = configuredTime,
                     adminActive = adminActive,
                     storageGranted = storageGranted,
                     refreshing = refreshing,
@@ -82,7 +78,6 @@ class MainActivity : ComponentActivity() {
                         refreshStartedFrom = status.time
                         startForegroundService(Intent(this@MainActivity, RefreshService::class.java))
                     },
-                    onChangeTime = { showTimePicker() },
                     onCheckRedraw = { checkRedraw() },
                     onEnableAdmin = {
                         startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
@@ -106,7 +101,6 @@ class MainActivity : ComponentActivity() {
     private fun refreshStatus() {
         status = store.status()
         if (refreshing && status.time != refreshStartedFrom) refreshing = false
-        configuredTime = store.configuredTime()
         redrawResult = store.redrawResult()
         adminActive = getSystemService(DevicePolicyManager::class.java)
             .isAdminActive(DashboardAdminReceiver.component(this))
@@ -127,18 +121,6 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    private fun showTimePicker() {
-        TimePickerDialog(this, { _, hour, minute ->
-            store.setTime(LocalTime.of(hour, minute))
-            AlarmScheduler(this).schedule()
-            refreshStatus()
-        }, configuredTime.hour, configuredTime.minute, true).apply {
-            setTitle("갱신 시간")
-            window?.setWindowAnimations(0)
-            show()
-        }
-    }
-
     override fun onDestroy() {
         preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         super.onDestroy()
@@ -150,7 +132,6 @@ private val Gray = Color(0xFF555555)
 @Composable
 private fun SettingsScreen(
     status: RunStatus,
-    configuredTime: LocalTime,
     adminActive: Boolean,
     storageGranted: Boolean,
     refreshing: Boolean,
@@ -158,7 +139,6 @@ private fun SettingsScreen(
     checking: Boolean,
     onClose: () -> Unit,
     onRefresh: () -> Unit,
-    onChangeTime: () -> Unit,
     onCheckRedraw: () -> Unit,
     onEnableAdmin: () -> Unit,
     onGrantStorage: () -> Unit,
@@ -183,7 +163,7 @@ private fun SettingsScreen(
 
         Spacer(Modifier.height(20.dp))
         Rule()
-        SettingRow("매일 갱신", configuredTime.format(DateTimeFormatter.ofPattern("HH:mm")), "변경", onChangeTime)
+        SettingRow("갱신 시각", "00 · 06 · 12 · 18시")
         Rule()
         SettingRow("다음 갱신", if (status.nextTime == 0L) "예약 없음" else formatTime(status.nextTime))
         Rule()

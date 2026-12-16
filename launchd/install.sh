@@ -18,4 +18,4 @@ if /bin/launchctl print "$domain/$label" >/dev/null 2>&1; then
 fi
 mv -f "$temporary" "$agents_dir/$label.plist"
 /bin/launchctl bootstrap "$domain" "$agents_dir/$label.plist"
-printf '%s\n' 'LaunchAgent installed (06:40 system local time)'
+printf '%s\n' 'LaunchAgent installed (00:00, 06:00, 12:00, 18:00 system local time)'

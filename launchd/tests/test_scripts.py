@@ -100,7 +100,11 @@ exit "${PUBLISH_EXIT:-0}"
         self.assertEqual(configuration["ProgramArguments"], [str(self.root / "launchd/run-daily.sh")])
         self.assertEqual(configuration["StandardOutPath"], str(self.log_dir / "stdout.log"))
         self.assertEqual(configuration["StandardErrorPath"], str(self.log_dir / "stderr.log"))
-        self.assertEqual(configuration["StartCalendarInterval"], {"Hour": 6, "Minute": 40})
+        self.assertEqual(
+            configuration["StartCalendarInterval"],
+            [{"Hour": 0, "Minute": 0}, {"Hour": 6, "Minute": 0},
+             {"Hour": 12, "Minute": 0}, {"Hour": 18, "Minute": 0}],
+        )
         self.assertIs(configuration["RunAtLoad"], False)
 
 

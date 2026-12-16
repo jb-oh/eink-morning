@@ -9,65 +9,131 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SchedulingTest {
-    private val time = LocalTime.of(7, 0)
     private fun local(value: String) = ZonedDateTime.parse("${value}+09:00[Asia/Seoul]")
 
-    @Test fun beforeSevenSchedulesToday() {
-        val now = local("2026-12-15T06:40:00")
-        assertEquals(local("2026-12-15T07:00:00").toInstant(), nextTriggerTime(now, time, null).time)
+    @Test fun refreshSlotsAreTwentyMinutesAfterEachPublishSlot() {
+        assertEquals(listOf(LocalTime.of(0, 20), LocalTime.of(6, 20), LocalTime.of(12, 20), LocalTime.of(18, 20)),
+            REFRESH_SLOTS)
     }
 
-    @Test fun atOrAfterSevenSchedulesTomorrow() {
-        for (hour in listOf("07:00:00", "07:01:00", "23:59:00")) {
-            assertEquals(local("2026-12-16T07:00:00").toInstant(),
-                nextTriggerTime(local("2026-12-15T$hour"), time, null).time)
+    @Test fun beforeFirstSlotSchedulesToday() {
+        val now = local("2026-12-15T00:10:00")
+        assertEquals(NextTrigger(local("2026-12-15T00:20:00").toInstant()), nextTriggerTime(now, REFRESH_SLOTS, null))
+    }
+
+    @Test fun betweenSlotsSchedulesNextSlot() {
+        for ((hour, nextHour) in listOf("01" to "06", "07" to "12", "13" to "18")) {
+            val now = local("2026-12-15T$hour:00:00")
+            assertEquals(NextTrigger(local("2026-12-15T$nextHour:20:00").toInstant()),
+                nextTriggerTime(now, REFRESH_SLOTS, null))
+        }
+    }
+
+    @Test fun afterLastSlotSchedulesTomorrow() {
+        val now = local("2026-12-15T23:59:00")
+        assertEquals(NextTrigger(local("2026-12-16T00:20:00").toInstant()), nextTriggerTime(now, REFRESH_SLOTS, null))
+    }
+
+    @Test fun exactSlotBoundarySchedulesFollowingSlot() {
+        for (hour in listOf("00", "06", "12", "18")) {
+            val now = local("2026-12-15T$hour:20:00")
+            assertEquals(NextTrigger(now.plusHours(6).toInstant()), nextTriggerTime(now, REFRESH_SLOTS, null))
+        }
+    }
+
+    @Test fun currentSlotBeforeFirstSlotIsYesterdaysLastSlot() {
+        assertEquals(local("2026-12-14T18:20:00").toInstant(),
+            currentSlot(local("2026-12-15T00:10:00"), REFRESH_SLOTS))
+    }
+
+    @Test fun currentSlotIncludesExactBoundaryAndTimesBetweenSlots() {
+        for (hour in listOf("00", "06", "12", "18")) {
+            val slot = local("2026-12-15T$hour:20:00")
+            assertEquals(slot.toInstant(), currentSlot(slot, REFRESH_SLOTS))
+            assertEquals(slot.toInstant(), currentSlot(slot.plusHours(5), REFRESH_SLOTS))
         }
     }
 
     @Test fun failureRetriesThirtyMinutesLaterWithoutDriftingOnReschedule() {
-        val run = local("2026-12-15T07:00:00")
-        val state = AttemptState(run.toLocalDate(), run.toInstant(), 0, true)
-        val expected = NextTrigger(local("2026-12-15T07:30:00").toInstant(), 1)
-        assertEquals(expected, nextTriggerTime(run, time, state))
-        assertEquals(expected, nextTriggerTime(run.plusMinutes(10), time, state))
+        val run = local("2026-12-15T06:20:00")
+        val state = AttemptState(run.toInstant(), run.toInstant(), 0, true)
+        val expected = NextTrigger(run.plusMinutes(30).toInstant(), 1)
+        assertEquals(expected, nextTriggerTime(run, REFRESH_SLOTS, state))
+        assertEquals(expected, nextTriggerTime(run.plusMinutes(10), REFRESH_SLOTS, state))
     }
 
-    @Test fun thirdRetryIsAllowedThenCapSchedulesTomorrow() {
-        val now = local("2026-12-15T08:00:00")
-        val state = AttemptState(now.toLocalDate(), now.toInstant(), 2, true)
-        assertEquals(NextTrigger(now.plusMinutes(30).toInstant(), 3), nextTriggerTime(now, time, state))
-        assertEquals(NextTrigger(local("2026-12-16T07:00:00").toInstant()),
-            nextTriggerTime(now, time, state.copy(retriesUsed = 3)))
+    @Test fun thirdRetryIsAllowedThenCapSchedulesNextSlot() {
+        val slot = local("2026-12-15T06:20:00")
+        val now = slot.plusHours(1)
+        val state = AttemptState(slot.toInstant(), now.toInstant(), 2, true)
+        assertEquals(NextTrigger(now.plusMinutes(30).toInstant(), 3), nextTriggerTime(now, REFRESH_SLOTS, state))
+        assertEquals(NextTrigger(slot.plusHours(6).toInstant()),
+            nextTriggerTime(now, REFRESH_SLOTS, state.copy(retriesUsed = 3)))
     }
 
     @Test fun staleDateRequestsRetry() {
-        val now = local("2026-12-15T07:00:00")
-        val state = AttemptState(now.toLocalDate(), now.toInstant(), 0,
+        val now = local("2026-12-15T06:20:00")
+        val state = AttemptState(now.toInstant(), now.toInstant(), 0,
             needsRetry = !isPublishedToday("2026-12-14", now.toInstant()))
-        assertEquals(NextTrigger(now.plusMinutes(30).toInstant(), 1), nextTriggerTime(now, time, state))
+        assertEquals(NextTrigger(now.plusMinutes(30).toInstant(), 1), nextTriggerTime(now, REFRESH_SLOTS, state))
     }
 
-    @Test fun successSchedulesTomorrowAndOldAttemptDoesNotConsumeTodaysRetries() {
-        val now = local("2026-12-15T06:00:00")
-        val success = AttemptState(now.toLocalDate(), now.toInstant(), 0, false)
-        assertEquals(local("2026-12-16T07:00:00").toInstant(), nextTriggerTime(now, time, success).time)
-        assertEquals(local("2026-12-15T07:00:00").toInstant(),
-            nextTriggerTime(now, time, success.copy(date = now.toLocalDate().minusDays(1), retriesUsed = 3)).time)
+    @Test fun successSchedulesNextSlotAndPreviousSlotAttemptIsIgnored() {
+        val now = local("2026-12-15T06:20:00")
+        val success = AttemptState(now.toInstant(), now.toInstant(), 0, false)
+        val next = NextTrigger(now.plusHours(6).toInstant())
+        assertEquals(next, nextTriggerTime(now, REFRESH_SLOTS, success))
+        assertEquals(next, nextTriggerTime(now, REFRESH_SLOTS,
+            success.copy(slot = now.minusHours(6).toInstant(), needsRetry = true)))
     }
 
-    @Test fun overdueRetryRunsPromptlyAndNeverSpillsIntoNextDay() {
-        val now = local("2026-12-15T09:00:00")
-        val state = AttemptState(now.toLocalDate(), now.minusHours(2).toInstant(), 0, true)
-        assertEquals(now.toInstant().plusSeconds(1), nextTriggerTime(now, time, state).time)
-        val late = local("2026-12-15T23:50:00")
-        assertEquals(local("2026-12-16T07:00:00").toInstant(),
-            nextTriggerTime(late, time, state.copy(finishedAt = late.toInstant())).time)
+    @Test fun overdueRetryRunsPromptly() {
+        val slot = local("2026-12-15T06:20:00")
+        val now = slot.plusHours(2)
+        val state = AttemptState(slot.toInstant(), slot.toInstant(), 1, true)
+        assertEquals(NextTrigger(now.toInstant().plusSeconds(1), 2), nextTriggerTime(now, REFRESH_SLOTS, state))
     }
 
-    @Test fun configuredTimeUsesDevicesLocalZone() {
+    @Test fun overdueRetryCannotReachOrCrossNextSlot() {
+        val next = local("2026-12-15T12:20:00")
+        val slot = next.minusHours(6)
+        val state = AttemptState(slot.toInstant(), slot.toInstant(), 0, true)
+        for (now in listOf(next.minusSeconds(1), next.minusNanos(500_000_000))) {
+            assertEquals(NextTrigger(next.toInstant()), nextTriggerTime(now, REFRESH_SLOTS, state))
+        }
+    }
+
+    @Test fun retryAtOrBeyondNextSlotFallsBackToNextSlot() {
+        val slot = local("2026-12-15T06:20:00")
+        val next = slot.plusHours(6)
+        for (now in listOf(next.minusMinutes(30), next.minusMinutes(10))) {
+            val state = AttemptState(slot.toInstant(), now.toInstant(), 0, true)
+            assertEquals(NextTrigger(next.toInstant()), nextTriggerTime(now, REFRESH_SLOTS, state))
+        }
+    }
+
+    @Test fun sameSlotRetryCanCrossMidnight() {
+        val now = local("2026-12-15T23:45:00")
+        val slot = local("2026-12-15T18:20:00")
+        val state = AttemptState(slot.toInstant(), now.toInstant(), 0, true)
+        val expected = NextTrigger(local("2026-12-16T00:15:00").toInstant(), 1)
+        assertEquals(expected, nextTriggerTime(now, REFRESH_SLOTS, state))
+        assertEquals(expected, nextTriggerTime(now.plusMinutes(20), REFRESH_SLOTS, state))
+    }
+
+    @Test fun slotsUseDevicesLocalZone() {
         val now = ZonedDateTime.parse("2026-12-15T06:00:00-05:00[America/New_York]")
-        assertEquals(now.withHour(8).withMinute(15).toInstant(),
-            nextTriggerTime(now, LocalTime.of(8, 15), null).time)
+        assertEquals(now.withHour(0).withMinute(20).toInstant(), currentSlot(now, REFRESH_SLOTS))
+        assertEquals(NextTrigger(now.withMinute(20).toInstant()), nextTriggerTime(now, REFRESH_SLOTS, null))
+    }
+
+    @Test fun slotsUseZoneOffsetOfTheirOwnDateAcrossDaylightSavingChange() {
+        val now = ZonedDateTime.parse("2026-03-07T23:00:00-05:00[America/New_York]")
+        val first = ZonedDateTime.parse("2026-03-08T00:20:00-05:00[America/New_York]")
+        val second = ZonedDateTime.parse("2026-03-08T06:20:00-04:00[America/New_York]")
+        assertEquals(NextTrigger(first.toInstant()), nextTriggerTime(now, REFRESH_SLOTS, null))
+        assertEquals(NextTrigger(second.toInstant()), nextTriggerTime(first, REFRESH_SLOTS, null))
+        assertEquals(first.toInstant(), currentSlot(second.minusMinutes(1), REFRESH_SLOTS))
     }
 
     @Test fun publicationDateUsesSeoulAcrossUtcMidnight() {

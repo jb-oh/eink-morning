@@ -8,8 +8,11 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeParseException
 
+// Refresh 20 minutes after each publish slot so the Mac has time to finish publishing.
+val REFRESH_SLOTS = listOf(LocalTime.of(0, 20), LocalTime.of(6, 20), LocalTime.of(12, 20), LocalTime.of(18, 20))
+
 data class AttemptState(
-    val date: LocalDate,
+    val slot: Instant,
     val finishedAt: Instant,
     val retriesUsed: Int,
     val needsRetry: Boolean,
@@ -17,24 +20,26 @@ data class AttemptState(
 
 data class NextTrigger(val time: Instant, val retryNumber: Int = 0)
 
-/** Local time controls the alarm; the publisher's date always uses Seoul. */
-fun nextTriggerTime(now: ZonedDateTime, configuredTime: LocalTime, attempt: AttemptState?): NextTrigger {
+fun currentSlot(now: ZonedDateTime, slots: List<LocalTime>): Instant {
     val today = now.toLocalDate()
-    if (attempt != null && attempt.date == today) {
-        if (attempt.needsRetry && attempt.retriesUsed < 3) {
-            val retry = attempt.finishedAt.plus(Duration.ofMinutes(30))
-            val candidate = maxOf(retry, now.toInstant().plusSeconds(1))
-            if (candidate.atZone(now.zone).toLocalDate() == today) {
-                return NextTrigger(candidate, attempt.retriesUsed + 1)
-            }
-        }
-        return NextTrigger(today.plusDays(1).atTime(configuredTime).atZone(now.zone).toInstant())
+    return listOf(today.minusDays(1), today).flatMap { date ->
+        slots.map { date.atTime(it).atZone(now.zone).toInstant() }
+    }.filter { !it.isAfter(now.toInstant()) }.max()
+}
+
+/** Local time controls the alarm; the publisher's date always uses Seoul. */
+fun nextTriggerTime(now: ZonedDateTime, slots: List<LocalTime>, attempt: AttemptState?): NextTrigger {
+    val current = currentSlot(now, slots)
+    val today = now.toLocalDate()
+    val next = listOf(today, today.plusDays(1)).flatMap { date ->
+        slots.map { date.atTime(it).atZone(now.zone).toInstant() }
+    }.filter { it.isAfter(now.toInstant()) }.min()
+    if (attempt != null && attempt.slot == current && attempt.needsRetry && attempt.retriesUsed < 3) {
+        val retry = attempt.finishedAt.plus(Duration.ofMinutes(30))
+        val candidate = maxOf(retry, now.toInstant().plusSeconds(1))
+        if (candidate.isBefore(next)) return NextTrigger(candidate, attempt.retriesUsed + 1)
     }
-    val scheduled = today.atTime(configuredTime).atZone(now.zone)
-    return NextTrigger(
-        (if (scheduled.isAfter(now)) scheduled else today.plusDays(1).atTime(configuredTime).atZone(now.zone))
-            .toInstant(),
-    )
+    return NextTrigger(next)
 }
 
 fun isPublishedToday(date: String?, now: Instant): Boolean = try {

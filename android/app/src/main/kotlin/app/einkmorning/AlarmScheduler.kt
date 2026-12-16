@@ -10,7 +10,7 @@ import java.time.ZonedDateTime
 class AlarmScheduler(private val context: Context) {
     fun schedule(): NextTrigger {
         val store = RunStore(context)
-        val next = nextTriggerTime(ZonedDateTime.now(), store.configuredTime(), store.attempt())
+        val next = nextTriggerTime(ZonedDateTime.now(), REFRESH_SLOTS, store.attempt())
         val alarm = PendingIntent.getBroadcast(
             context, 1, Intent(context, AlarmReceiver::class.java).putExtra("retry_number", next.retryNumber),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
