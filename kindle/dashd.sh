@@ -11,7 +11,7 @@
 DIR=/mnt/us/dash
 IMG="$DIR/dash-kindle.png"; TMP="$DIR/.dk.tmp"; STAMP="$DIR/.lastfetch"; LOG="$DIR/dashd.log"
 SSDIR=/usr/share/blanket/screensaver
-FETCH_MIN_AGE=21600  # refetch only if cached image older than 6h (image changes once/day)
+FETCH_MIN_AGE=3600  # refetch only if cached image older than 1h (published every 6h; slot writes happen only when the image changed)
 # Published palette image. Set the real address on the device in
 # /mnt/us/dash/dashd.conf (URL=...); that file is device-local and not committed.
 URL="https://example.org/dashboard/dashboard-kindle.png"
