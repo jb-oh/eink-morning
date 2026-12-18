@@ -25,7 +25,7 @@ Kindle 프레임워크의 blanket `screensaver` 모듈은 잠들 때 대기 이�
 
 - `dashd.sh` : 데몬. 발행된 `dashboard-kindle.png`를 받아, 설치된 슬롯과 내용이 다를
   때만 루트를 rw로 remount해 20개 슬롯에 복사한다. powerd의 깨어남 이벤트마다 최신
-  이미지를 확인한다. 이미지는 하루 한 번 바뀌므로 마지막 받은 지 6시간 이내면 건너뛴다.
+  이미지를 확인한다. 깨어난 직후에는 Wi-Fi가 아직 없으므로 5초 간격으로 최대 12번 다시 시도한다. 마지막으로 받은 지 1시간 이내면 건너뛴다.
 - `emergency.sh` : 부팅 시 `/etc/upstart/kmc.conf`가 `/mnt/us/emergency.sh`를 실행한다.
   데몬을 띄우고, lipc 구독이 끊기면 다시 띄우는 감시 루프다.
 - `setup.sh` : 기기에서 한 번 실행하는 설치 스크립트. 스크립트 배치, 스톡 이미지 백업,
