@@ -78,13 +78,31 @@ class SchedulingTest {
         assertEquals(NextTrigger(now.plusMinutes(30).toInstant(), 1), nextTriggerTime(now, REFRESH_SLOTS, state))
     }
 
-    @Test fun successSchedulesNextSlotAndPreviousSlotAttemptIsIgnored() {
+    @Test fun successSchedulesNextSlot() {
         val now = local("2026-12-15T06:20:00")
         val success = AttemptState(now.toInstant(), now.toInstant(), 0, false)
         val next = NextTrigger(now.plusHours(6).toInstant())
         assertEquals(next, nextTriggerTime(now, REFRESH_SLOTS, success))
-        assertEquals(next, nextTriggerTime(now, REFRESH_SLOTS,
-            success.copy(slot = now.minusHours(6).toInstant(), needsRetry = true)))
+    }
+
+    @Test fun slotsMissedWhilePoweredOffRunShortlyAfterBoot() {
+        // Alarms are lost while the device is off, so the slots in between never ran.
+        val slot = local("2026-12-17T18:20:00")
+        val boot = local("2026-12-18T08:01:00")
+        val expected = NextTrigger(boot.plusMinutes(1).toInstant())
+        for (needsRetry in listOf(false, true)) {
+            val state = AttemptState(slot.toInstant(), slot.toInstant(), 0, needsRetry)
+            assertEquals(expected, nextTriggerTime(boot, REFRESH_SLOTS, state))
+        }
+    }
+
+    @Test fun missedSlotCatchUpCannotReachOrCrossNextSlot() {
+        val next = local("2026-12-18T12:20:00")
+        val slot = local("2026-12-17T18:20:00")
+        val state = AttemptState(slot.toInstant(), slot.toInstant(), 0, false)
+        for (now in listOf(next.minusMinutes(1), next.minusSeconds(10))) {
+            assertEquals(NextTrigger(next.toInstant()), nextTriggerTime(now, REFRESH_SLOTS, state))
+        }
     }
 
     @Test fun overdueRetryRunsPromptly() {

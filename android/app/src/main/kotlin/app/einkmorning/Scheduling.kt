@@ -34,6 +34,11 @@ fun nextTriggerTime(now: ZonedDateTime, slots: List<LocalTime>, attempt: Attempt
     val next = listOf(today, today.plusDays(1)).flatMap { date ->
         slots.map { date.atTime(it).atZone(now.zone).toInstant() }
     }.filter { it.isAfter(now.toInstant()) }.min()
+    // The device was off at the last slot (alarms are lost on shutdown), so catch up instead of waiting for the next one.
+    if (attempt != null && attempt.slot.isBefore(current)) {
+        val catchUp = now.toInstant().plus(Duration.ofMinutes(1))
+        if (catchUp.isBefore(next)) return NextTrigger(catchUp)
+    }
     if (attempt != null && attempt.slot == current && attempt.needsRetry && attempt.retriesUsed < 3) {
         val retry = attempt.finishedAt.plus(Duration.ofMinutes(30))
         val candidate = maxOf(retry, now.toInstant().plusSeconds(1))
